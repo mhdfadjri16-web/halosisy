@@ -16,6 +16,7 @@ button{font:800 17px Nunito,sans-serif;color:#fff;padding:13px 30px;border-radiu
 button:hover{transform:translateY(-2px)}button:active{transform:scale(.95)}
 button:focus-visible{outline:3px solid #ffe7a3;outline-offset:3px}
 @media(max-width:600px){#card{padding:12px 16px;border-radius:24px}h1{font-size:25px}p{font-size:14px;margin-bottom:10px}button{font-size:15px;padding:11px 24px}}
+@media(min-width:900px){#card{left:24px;transform:none}}
 </style>
 </head>
 <body>
@@ -73,6 +74,54 @@ vec3 clouds(vec3 ro,vec3 rd,vec3 col){
   if(a.a>.97)break;}
  float fade=exp(-t*.006);
  return col*(1.-a.a*fade)+a.rgb*fade;}
+float sg(vec2 p,vec2 a,vec2 b,float ra,float rb){vec2 v=p-a,w=b-a;float h=clamp(dot(v,w)/dot(w,w),0.,1.);return length(v-w*h)-mix(ra,rb,h);}
+float sm(float a,float b){float h=clamp(.5+.5*(b-a)/.09,0.,1.);return mix(b,a,h)-.09*h*(1.-h);}
+float leg(vec2 q,vec2 a,vec2 k,vec2 f,float r){return min(sg(q,a,k,r,.034),sg(q,k,f,.03,.019));}
+float body(vec2 q,vec2 hd){
+ float d=sm(sg(q,vec2(-.28,.63),vec2(-.2,.62),.19,.19),sg(q,vec2(.17,.6),vec2(.23,.62),.2,.19));
+ d=sm(d,sg(q,vec2(-.25,.6),vec2(.2,.58),.16,.17));
+ d=sm(d,leg(q,vec2(-.3,.58),vec2(-.43,.3),vec2(-.35,0.),.12));
+ d=sm(d,leg(q,vec2(.25,.54),vec2(.28,.28),vec2(.27,0.),.08));
+ d=sm(d,sg(q,vec2(.25,.66),hd,.14,.058));
+ d=sm(d,sg(q,hd,hd+vec2(.2,-.09),.085,.034));
+ d=min(d,sg(q,hd+vec2(-.02,.05),hd+vec2(-.13,.19),.038,.006));
+ return min(d,sg(q,vec2(-.45,.68),vec2(-.53,.6),.05,.015));}
+void deer(vec3 ro,vec3 rd,float z,float side,float ph,float t,inout vec3 col,inout float blur){
+ float s=z/rd.z;if(s>t+.7)return;
+ vec3 p=ro+rd*s;float x=river(z)+side*(2.5+F*3.5),dx=p.x-x;
+ if(abs(dx)>2.2)return;
+ vec2 q=vec2(-side*dx,p.y-H(vec2(x,z)))/2.;
+ if(q.y<-.15||q.y>1.55)return;
+ float day=1.-S*.55;
+ col*=1.-.5*exp(-q.x*q.x*6.-q.y*q.y*300.);
+ float g=smoothstep(-.1,.6,sin(T*.45+ph));
+ vec2 hd=mix(vec2(.64,.14+sin(T*7.)*.01),vec2(.52,1.04),g);
+ float far=min(leg(q,vec2(-.2,.55),vec2(-.29,.3),vec2(-.18,.01),.085),leg(q,vec2(.15,.52),vec2(.15,.28),vec2(.11,.01),.06));
+ col=mix(col,vec3(.17,.08,.035)*day,smoothstep(.01,-.006,far));
+ float d=body(q,hd);
+ if(d<.02){
+  vec2 gr=normalize(vec2(body(q+vec2(.012,0.),hd),body(q+vec2(0.,.012),hd))-d+1e-5);
+  float k=clamp(-d/.14,0.,1.);
+  vec3 n=vec3(gr*(1.-k),sqrt(k*(2.-k)));
+  float fur=n2(q*vec2(90.,160.))*.6+n2(q*30.)*.4;
+  vec3 c=mix(vec3(.33,.15,.06),vec3(.62,.34,.14),n2(q*5.)*.5+smoothstep(.45,.8,q.y)*.3);
+  c=mix(c,vec3(.85,.72,.55),smoothstep(.52,.4,q.y)*smoothstep(.34,.42,q.y)*step(abs(q.x),.3));
+  c=mix(c,vec3(.95,.9,.8),smoothstep(.15,.08,length((q-vec2(-.45,.63))*vec2(1.3,1.))));
+  c=mix(c,vec3(.9,.78,.6),step(.77,n2(q*24.))*smoothstep(.6,.72,q.y)*step(q.x,.2)*.7);
+  c*=.8+fur*.4;
+  c=mix(c,vec3(.07,.045,.035),max(step(q.y,.055),smoothstep(.055,.035,length(q-hd-vec2(.21,-.09)))));
+  vec2 ey=q-hd-vec2(.055,.012);
+  c=mix(c,vec3(.02),smoothstep(.028,.018,length(ey)));
+  c+=vec3(.9)*smoothstep(.009,.003,length(ey-vec2(.007,.008)));
+  float dif=max(dot(n,normalize(vec3(.6*side,.55,.55))),0.);
+  vec3 lit=c*(vec3(1.5,1.15,.8)*dif*day+vec3(.35,.42,.6));
+  lit+=vec3(1.,.7,.4)*pow(1.-n.z,3.)*max(n.y,0.)*day*(.7+fur*.6);
+  col=mix(col,lit+L*.3,smoothstep(.01,-.008,d+(fur-.5)*.012));}
+ if(ph>3.){
+  float an=min(sg(q,hd+vec2(-.01,.06),hd+vec2(-.06,.36),.024,.008),sg(q,hd+vec2(-.035,.2),hd+vec2(.11,.34),.018,.005));
+  an=min(an,sg(q,hd+vec2(-.05,.28),hd+vec2(-.19,.38),.015,.004));
+  col=mix(col,vec3(.62,.47,.3)*day,smoothstep(.008,-.006,an));}
+ blur=mix(blur,clamp((s-18.)/65.,0.,1.),smoothstep(.02,-.01,d));}
 void main(){
  vec2 uv=(gl_FragCoord.xy-.5*R)/min(R.y,R.x*1.15);
  vec3 ro=vec3(0.,6.,0.),rd=normalize(vec3(uv.x,uv.y-.02,1.4));
@@ -126,6 +175,9 @@ void main(){
   col=mix(col,sky(normalize(vec3(rd.x,.03,rd.z))),fog);
   blur=clamp((t-14.)/65.,0.,1.);
  }else{col=clouds(ro,rd,sky(rd));t=1e4;}
+ deer(ro,rd,30.,-1.,0.,t,col,blur);
+ deer(ro,rd,24.,1.,2.,t,col,blur);
+ deer(ro,rd,19.,-1.,4.,t,col,blur);
  if(V>.01){
   vec4 a=vec4(0.);
   for(int i=0;i<30;i++){
@@ -176,7 +228,7 @@ draw=(t,flash)=>{
  gl.uniform2f(gl.getUniformLocation(B,'R'),w,h);gl.drawArrays(gl.TRIANGLES,0,3)};
 }catch(e){console.error(e);gc.style.display='none'}
 
-function size(){W=fx.width=innerWidth;H=fx.height=innerHeight;const s=Math.min(1,Math.sqrt(450000/(W*H)))*q;gc.width=W*s|0;gc.height=H*s|0}
+function size(){W=fx.width=innerWidth;H=fx.height=innerHeight;const s=Math.min(1,Math.sqrt(650000/(W*H)))*q;gc.width=W*s|0;gc.height=H*s|0}
 addEventListener('resize',size);size();
 
 const modes=[
